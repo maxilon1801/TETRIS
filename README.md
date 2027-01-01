@@ -30,35 +30,11 @@ No pip packages are needed.
 Your best score is stored in `king_retro_tetris_save.json` in this folder.
 
 
+## Random Stuff
 
+This game contains a few secrets.
+Be careful, discovering them might backfire on you.
 
+Some secrets can make the game harder, change how it behaves, or create unexpected challenges.
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<small>This game may have some secrets.<small>
+Not everything is as simple as it seems. Explore at your own risk, and remember that some surprises are better left undiscovered.
