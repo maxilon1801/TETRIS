@@ -1,3 +1,4 @@
+
 import tkinter as tk
 import random
 import json
@@ -8,10 +9,10 @@ from datetime import date
 from cryptography.fernet import Fernet, InvalidToken
 
 # ==========================================
-# TETRIS v1.3.0 — KING RETRO TETRIS
+# TETRIS v1.3.1 — KING RETRO TETRIS
 # ==========================================
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 
 COLS, ROWS = 10, 20
 CELL = 26
@@ -530,6 +531,9 @@ class RetroTetris:
 
         self.canvas.pack(padx=12, pady=12)
 
+        # v1.3.1: Enable mouse clicks on the theme selector.
+        self.canvas.bind("<Button-1>", self.theme_click)
+
         self.konami_sequence = [
             "up", "up", "down", "down",
             "left", "right", "left", "right",
@@ -688,7 +692,6 @@ class RetroTetris:
         today = date.today().isoformat()
         saved = self.data.get("daily_missions", {})
 
-        # Keep today's missions if they already exist.
         if (
             saved.get("date") == today
             and isinstance(saved.get("missions"), list)
@@ -696,7 +699,6 @@ class RetroTetris:
         ):
             return saved
 
-        # Pick three different missions from the pool.
         selected = random.sample(MISSION_TEMPLATES, 3)
 
         missions = []
@@ -838,12 +840,38 @@ class RetroTetris:
 
         return False
 
+    def select_theme(self, theme_id):
+        """Select and save a theme if it has been unlocked."""
+
+        if theme_id not in THEMES:
+            return
+
+        if not self.is_theme_unlocked(theme_id):
+            return
+
+        if self.theme_id == theme_id:
+            return
+
+        self.theme_id = theme_id
+        self.data["theme"] = theme_id
+
+        self.root.configure(bg=self.theme["bg"])
+        self.canvas.configure(bg=self.theme["bg"])
+
+        self.save_progress()
+        self.draw()
+
     def select_next_theme(self, direction):
+        """Cycle through unlocked themes using the keyboard."""
+
         unlocked = [
             theme_id
             for theme_id in THEMES
             if self.is_theme_unlocked(theme_id)
         ]
+
+        if not unlocked:
+            return
 
         index = (
             unlocked.index(self.theme_id)
@@ -851,17 +879,27 @@ class RetroTetris:
             else 0
         )
 
-        self.theme_id = unlocked[
-            (index + direction) % len(unlocked)
-        ]
+        next_index = (index + direction) % len(unlocked)
 
-        self.data["theme"] = self.theme_id
+        self.select_theme(unlocked[next_index])
 
-        self.root.configure(bg=self.theme["bg"])
-        self.canvas.configure(bg=self.theme["bg"])
+    def theme_click(self, event):
+        """Select a theme by clicking its row."""
 
-        self.save_progress()
-        self.draw()
+        if self.screen != "themes":
+            return
+
+        # Theme rows begin at y=135 and are spaced 78 pixels apart.
+        for index, theme_id in enumerate(THEMES):
+            row_y = 135 + index * 78
+
+            if row_y - 30 <= event.y <= row_y + 32:
+                if self.is_theme_unlocked(theme_id):
+                    self.select_theme(theme_id)
+                else:
+                    # Locked themes remain unavailable.
+                    self.draw()
+                return
 
     # ======================================
     # GAME SETUP
@@ -2000,9 +2038,9 @@ class RetroTetris:
 
         c.create_text(
             245, 85,
-            text="LEFT / RIGHT TO CHANGE",
+            text="CLICK A THEME OR USE LEFT / RIGHT",
             fill=self.theme["white"],
-            font=("Courier New", 10, "bold")
+            font=("Courier New", 9, "bold")
         )
 
         y = 135
