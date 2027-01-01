@@ -4,19 +4,26 @@ import random
 import json
 import os
 import time
+import shutil
 from datetime import date
+from cryptography.fernet import Fernet, InvalidToken
 
 # ==========================================
-# TETRIS v1.2.0 — KING RETRO TETRIS
+# TETRIS v1.2.1 — KING RETRO TETRIS
 # ==========================================
+
+VERSION = "1.2.1"
 
 COLS, ROWS = 10, 20
 CELL = 26
 
-SAVE_FILE = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "tetris_save.json"
-)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+SAVE_FILE = os.path.join(BASE_DIR, "tetris_save.json")
+KEY_FILE = os.path.join(BASE_DIR, "tetris.key")
+BACKUP_FILE = SAVE_FILE + ".bak"
+
+SAVE_FORMAT = "TETRIS_ENCRYPTED_V1"
 
 SHAPES = {
     "I": [[(0, 1), (1, 1), (2, 1), (3, 1)],
@@ -135,7 +142,7 @@ ACHIEVEMENTS = {
 
 
 # ==========================================
-# SAVE SYSTEM
+# ENCRYPTED SAVE SYSTEM
 # ==========================================
 
 def default_save():
@@ -153,41 +160,188 @@ def default_save():
     }
 
 
-def load_save():
+def get_encryption_key(create=False):
+    if os.path.exists(KEY_FILE):
+        with open(KEY_FILE, "rb") as file:
+            key = file.read()
+
+        Fernet(key)
+        return key
+
+    if not create:
+        raise FileNotFoundError("Encryption key is missing.")
+
+    key = Fernet.generate_key()
+
+    with open(KEY_FILE, "xb") as file:
+        file.write(key)
+
+    return key
+
+
+def encrypt_save(data):
+    key = get_encryption_key(create=True)
+    fernet = Fernet(key)
+
+    raw_data = json.dumps(data).encode("utf-8")
+    encrypted = fernet.encrypt(raw_data)
+
+    return {
+        "format": SAVE_FORMAT,
+        "data": encrypted.decode("utf-8")
+    }
+
+
+def decrypt_save(wrapper):
+    if wrapper.get("format") != SAVE_FORMAT:
+        raise ValueError("Unknown save format.")
+
+    key = get_encryption_key(create=False)
+    fernet = Fernet(key)
+
+    encrypted = wrapper["data"].encode("utf-8")
+    decrypted = fernet.decrypt(encrypted)
+
+    data = json.loads(decrypted.decode("utf-8"))
+
+    if not isinstance(data, dict):
+        raise ValueError("Invalid save data.")
+
+    return data
+
+
+def load_save_file(path):
+    with open(path, "r", encoding="utf-8") as file:
+        content = json.load(file)
+
+    if not isinstance(content, dict):
+        raise ValueError("Invalid save file.")
+
+    if content.get("format") == SAVE_FORMAT:
+        return decrypt_save(content), True
+
+    # Legacy v1.2.0 unencrypted save.
+    return content, False
+
+
+def normalize_save(data):
     defaults = default_save()
 
+    for key, value in defaults.items():
+        if key not in data:
+            data[key] = value
+
+    if not isinstance(data.get("achievements"), list):
+        data["achievements"] = []
+
+    if not isinstance(data.get("daily"), dict):
+        data["daily"] = {}
+
+    if data.get("theme") not in THEMES:
+        data["theme"] = "classic"
+
+    for key in (
+        "best",
+        "games_played",
+        "total_lines",
+        "total_pieces",
+        "highest_level",
+        "total_play_seconds",
+        "daily_completions"
+    ):
+        try:
+            data[key] = max(0, int(data[key]))
+        except (ValueError, TypeError):
+            data[key] = defaults[key]
+
+    return data
+
+
+def load_save():
+    if not os.path.exists(SAVE_FILE):
+        return default_save()
+
     try:
-        with open(SAVE_FILE, "r", encoding="utf-8") as file:
-            data = json.load(file)
+        data, was_encrypted = load_save_file(SAVE_FILE)
+        data = normalize_save(data)
 
-        if not isinstance(data, dict):
-            return defaults
-
-        for key, value in defaults.items():
-            if key not in data:
-                data[key] = value
-
-        for key in ("achievements", "daily"):
-            if not isinstance(data[key], type(defaults[key])):
-                data[key] = defaults[key]
+        if not was_encrypted:
+            print("Migrating old save to encrypted format...")
+            save_data(data)
+            print("Save migration complete!")
 
         return data
 
-    except (OSError, ValueError, TypeError):
-        return defaults
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        InvalidToken,
+        KeyError
+    ) as error:
+
+        print("Primary save could not be loaded:", error)
+        print("Attempting backup recovery...")
+
+    try:
+        data, was_encrypted = load_save_file(BACKUP_FILE)
+        data = normalize_save(data)
+
+        print("Backup recovery successful!")
+
+        save_data(data)
+        return data
+
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        InvalidToken,
+        KeyError
+    ) as error:
+
+        print("Backup recovery failed:", error)
+        print("Starting with a new save.")
+
+        return default_save()
 
 
 def save_data(data):
+    temporary_file = SAVE_FILE + ".tmp"
+
     try:
-        temporary = SAVE_FILE + ".tmp"
+        encrypted_data = encrypt_save(data)
 
-        with open(temporary, "w", encoding="utf-8") as file:
-            json.dump(data, file, indent=4)
+        with open(
+            temporary_file,
+            "w",
+            encoding="utf-8"
+        ) as file:
+            json.dump(encrypted_data, file, indent=4)
 
-        os.replace(temporary, SAVE_FILE)
+        # Keep a backup of the previous valid save.
+        if os.path.exists(SAVE_FILE):
+            shutil.copy2(SAVE_FILE, BACKUP_FILE)
 
-    except OSError:
-        pass
+        os.replace(temporary_file, SAVE_FILE)
+
+        return True
+
+    except (
+        OSError,
+        ValueError,
+        TypeError
+    ) as error:
+
+        print("SAVE ERROR:", error)
+
+        try:
+            if os.path.exists(temporary_file):
+                os.remove(temporary_file)
+        except OSError:
+            pass
+
+        return False
 
 
 # ==========================================
@@ -214,7 +368,8 @@ class RetroTetris:
 
     def __init__(self, root):
         self.root = root
-        root.title("TETRIS v1.2.0")
+
+        root.title(f"TETRIS v{VERSION}")
         root.resizable(False, False)
         root.bind("<KeyPress>", self.key_down)
         root.protocol("WM_DELETE_WINDOW", self.close_game)
@@ -237,6 +392,7 @@ class RetroTetris:
             bg=self.theme["bg"],
             highlightthickness=0
         )
+
         self.canvas.pack(padx=12, pady=12)
 
         self.konami_sequence = [
@@ -288,6 +444,7 @@ class RetroTetris:
 
     def format_time(self, seconds):
         seconds = int(seconds)
+
         hours = seconds // 3600
         minutes = (seconds % 3600) // 60
         remaining = seconds % 60
@@ -332,8 +489,7 @@ class RetroTetris:
         if daily.get("date") == today:
             return daily
 
-        day_number = date.today().toordinal()
-        challenge_type = day_number % 3
+        challenge_type = date.today().toordinal() % 3
 
         if challenge_type == 0:
             challenge = {
@@ -415,7 +571,11 @@ class RetroTetris:
             if self.is_theme_unlocked(theme_id)
         ]
 
-        index = unlocked.index(self.theme_id) if self.theme_id in unlocked else 0
+        index = (
+            unlocked.index(self.theme_id)
+            if self.theme_id in unlocked
+            else 0
+        )
 
         self.theme_id = unlocked[
             (index + direction) % len(unlocked)
@@ -486,6 +646,7 @@ class RetroTetris:
             seen_block = False
 
             for y in range(ROWS):
+
                 if board[y][x] is not None:
 
                     if not seen_block:
@@ -563,7 +724,10 @@ class RetroTetris:
                         bx = px + cx
                         by = py + cy
 
-                        if by < 0 or by >= ROWS or bx < 0 or bx >= COLS:
+                        if (
+                            by < 0 or by >= ROWS
+                            or bx < 0 or bx >= COLS
+                        ):
                             valid = False
                             break
 
@@ -1009,7 +1173,7 @@ class RetroTetris:
                         self.colors.get(kind, "#777777")
                     )
 
-        # Ghost landing position
+        # Regular ghost landing position
         if not self.game_over:
 
             ghost_y = self.current.y
