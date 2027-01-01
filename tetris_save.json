@@ -1,0 +1,23 @@
+{
+    "best": 0,
+    "games_played": 14,
+    "total_lines": 1,
+    "total_pieces": 12,
+    "highest_level": 1,
+    "total_play_seconds": 69,
+    "achievements": [
+        "first_steps"
+    ],
+    "theme": "classic",
+    "daily": {
+        "type": "score",
+        "target": 3000,
+        "description": "Earn 3,000 points today.",
+        "date": "2027-01-01",
+        "progress": 2999,
+        "completed": false
+    },
+    "daily_completions": 0,
+    "best_replay": [],
+    "best_replay_score": 0
+}
