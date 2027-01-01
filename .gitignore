@@ -1,0 +1,9 @@
+tetris_save.json
+tetris_save.json.bak
+tetris_save.json.tmp
+tetris.key
+__pycache__/
+*.pyc
+.venv/
+venv/
+.vscode/
