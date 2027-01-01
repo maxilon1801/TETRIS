@@ -1,4 +1,3 @@
-
 import tkinter as tk
 import random
 import json
@@ -9,16 +8,15 @@ from datetime import date
 from cryptography.fernet import Fernet, InvalidToken
 
 # ==========================================
-# TETRIS v1.2.1 — KING RETRO TETRIS
+# TETRIS v1.3.0 — KING RETRO TETRIS
 # ==========================================
 
-VERSION = "1.2.1"
+VERSION = "1.3.0"
 
 COLS, ROWS = 10, 20
 CELL = 26
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-
 SAVE_FILE = os.path.join(BASE_DIR, "tetris_save.json")
 KEY_FILE = os.path.join(BASE_DIR, "tetris.key")
 BACKUP_FILE = SAVE_FILE + ".bak"
@@ -48,14 +46,10 @@ SHAPES = {
 }
 
 BASE_COLORS = {
-    "I": "#a7ff83",
-    "O": "#e5ff78",
-    "T": "#69e56b",
-    "S": "#b9f36b",
-    "Z": "#80d96a",
-    "J": "#54c878",
-    "L": "#d2ef72",
-    "G": "#777b78"
+    "I": "#a7ff83", "O": "#e5ff78",
+    "T": "#69e56b", "S": "#b9f36b",
+    "Z": "#80d96a", "J": "#54c878",
+    "L": "#d2ef72", "G": "#777b78"
 }
 
 THEMES = {
@@ -140,6 +134,111 @@ ACHIEVEMENTS = {
     "veteran": ("Veteran", "Play 50 games.")
 }
 
+# ==========================================
+# RANDOM DAILY MISSION POOL
+# ==========================================
+
+MISSION_TEMPLATES = [
+    {
+        "id": "lines_10",
+        "title": "Line Cleaner",
+        "description": "Clear 10 lines.",
+        "type": "lines",
+        "target": 10,
+        "reward": 400
+    },
+    {
+        "id": "lines_15",
+        "title": "Line Machine",
+        "description": "Clear 15 lines.",
+        "type": "lines",
+        "target": 15,
+        "reward": 600
+    },
+    {
+        "id": "lines_25",
+        "title": "Line Legend",
+        "description": "Clear 25 lines.",
+        "type": "lines",
+        "target": 25,
+        "reward": 1000
+    },
+    {
+        "id": "score_3000",
+        "title": "Score Hunter",
+        "description": "Earn 3,000 points.",
+        "type": "score",
+        "target": 3000,
+        "reward": 400
+    },
+    {
+        "id": "score_5000",
+        "title": "Point Collector",
+        "description": "Earn 5,000 points.",
+        "type": "score",
+        "target": 5000,
+        "reward": 750
+    },
+    {
+        "id": "score_10000",
+        "title": "High Roller",
+        "description": "Earn 10,000 points.",
+        "type": "score",
+        "target": 10000,
+        "reward": 1200
+    },
+    {
+        "id": "tetris_1",
+        "title": "Tetris Expert",
+        "description": "Clear 1 Tetris.",
+        "type": "tetrises",
+        "target": 1,
+        "reward": 500
+    },
+    {
+        "id": "tetris_2",
+        "title": "Tetris Master",
+        "description": "Clear 2 Tetrises.",
+        "type": "tetrises",
+        "target": 2,
+        "reward": 1000
+    },
+    {
+        "id": "tetris_3",
+        "title": "Tetris Legend",
+        "description": "Clear 3 Tetrises.",
+        "type": "tetrises",
+        "target": 3,
+        "reward": 1500
+    },
+    {
+        "id": "pieces_25",
+        "title": "Piece Placer",
+        "description": "Place 25 pieces.",
+        "type": "pieces",
+        "target": 25,
+        "reward": 400
+    },
+    {
+        "id": "pieces_50",
+        "title": "Piece Professional",
+        "description": "Place 50 pieces.",
+        "type": "pieces",
+        "target": 50,
+        "reward": 800
+    },
+    {
+        "id": "pieces_100",
+        "title": "Piece Marathon",
+        "description": "Place 100 pieces.",
+        "type": "pieces",
+        "target": 100,
+        "reward": 1500
+    }
+]
+
+MISSION_BONUS = 1500
+
 
 # ==========================================
 # ENCRYPTED SAVE SYSTEM
@@ -156,7 +255,19 @@ def default_save():
         "achievements": [],
         "theme": "classic",
         "daily": {},
-        "daily_completions": 0
+        "daily_completions": 0,
+        "daily_missions": {
+            "date": "",
+            "missions": [],
+            "bonus_claimed": False
+        },
+        "personal_records": {
+            "highest_score": {"value": 0, "date": None},
+            "most_lines": {"value": 0, "date": None},
+            "highest_level": {"value": 1, "date": None},
+            "most_tetrises": {"value": 0, "date": None},
+            "longest_game": {"value": 0, "date": None}
+        }
     }
 
 
@@ -220,7 +331,6 @@ def load_save_file(path):
     if content.get("format") == SAVE_FORMAT:
         return decrypt_save(content), True
 
-    # Legacy v1.2.0 unencrypted save.
     return content, False
 
 
@@ -239,6 +349,41 @@ def normalize_save(data):
 
     if data.get("theme") not in THEMES:
         data["theme"] = "classic"
+
+    if not isinstance(data.get("daily_missions"), dict):
+        data["daily_missions"] = defaults["daily_missions"].copy()
+
+    missions_data = data["daily_missions"]
+
+    if not isinstance(missions_data.get("missions"), list):
+        missions_data["missions"] = []
+
+    if not isinstance(missions_data.get("date"), str):
+        missions_data["date"] = ""
+
+    missions_data["bonus_claimed"] = bool(
+        missions_data.get("bonus_claimed", False)
+    )
+
+    if not isinstance(data.get("personal_records"), dict):
+        data["personal_records"] = {}
+
+    record_defaults = defaults["personal_records"]
+
+    for key, default_record in record_defaults.items():
+        record = data["personal_records"].get(key)
+
+        if not isinstance(record, dict):
+            data["personal_records"][key] = default_record.copy()
+            continue
+
+        try:
+            record["value"] = max(0, int(record.get("value", 0)))
+        except (ValueError, TypeError):
+            record["value"] = default_record["value"]
+
+        if not isinstance(record.get("date"), (str, type(None))):
+            record["date"] = None
 
     for key in (
         "best",
@@ -266,7 +411,7 @@ def load_save():
         data = normalize_save(data)
 
         if not was_encrypted:
-            print("Migrating old save to encrypted format...")
+            print("Migrating old save...")
             save_data(data)
             print("Save migration complete!")
 
@@ -288,7 +433,6 @@ def load_save():
         data = normalize_save(data)
 
         print("Backup recovery successful!")
-
         save_data(data)
         return data
 
@@ -302,7 +446,6 @@ def load_save():
 
         print("Backup recovery failed:", error)
         print("Starting with a new save.")
-
         return default_save()
 
 
@@ -312,27 +455,16 @@ def save_data(data):
     try:
         encrypted_data = encrypt_save(data)
 
-        with open(
-            temporary_file,
-            "w",
-            encoding="utf-8"
-        ) as file:
+        with open(temporary_file, "w", encoding="utf-8") as file:
             json.dump(encrypted_data, file, indent=4)
 
-        # Keep a backup of the previous valid save.
         if os.path.exists(SAVE_FILE):
             shutil.copy2(SAVE_FILE, BACKUP_FILE)
 
         os.replace(temporary_file, SAVE_FILE)
-
         return True
 
-    except (
-        OSError,
-        ValueError,
-        TypeError
-    ) as error:
-
+    except (OSError, ValueError, TypeError) as error:
         print("SAVE ERROR:", error)
 
         try:
@@ -374,7 +506,7 @@ class RetroTetris:
         root.bind("<KeyPress>", self.key_down)
         root.protocol("WM_DELETE_WINDOW", self.close_game)
 
-        self.data = load_save()
+        self.data = normalize_save(load_save())
         self.best = int(self.data["best"])
         self.session_started = time.monotonic()
 
@@ -383,7 +515,10 @@ class RetroTetris:
         if self.theme_id not in THEMES:
             self.theme_id = "classic"
 
+        self.root.configure(bg=self.theme["bg"])
+
         self.screen = "game"
+        self.record_notifications = []
 
         self.canvas = tk.Canvas(
             root,
@@ -410,6 +545,7 @@ class RetroTetris:
         self.random_move_countdown = 0
 
         self.daily = self.get_daily_challenge()
+        self.daily_missions = self.get_daily_missions()
 
         self.reset(new_game=True)
         self.draw()
@@ -435,6 +571,7 @@ class RetroTetris:
 
         self.data["best"] = self.best
         self.data["theme"] = self.theme_id
+        self.data["daily_missions"] = self.daily_missions
 
         save_data(self.data)
 
@@ -443,13 +580,19 @@ class RetroTetris:
         self.root.destroy()
 
     def format_time(self, seconds):
-        seconds = int(seconds)
+        seconds = max(0, int(seconds))
 
         hours = seconds // 3600
         minutes = (seconds % 3600) // 60
         remaining = seconds % 60
 
         return f"{hours}h {minutes}m {remaining}s"
+
+    def format_record_date(self, value):
+        if not value:
+            return "Not set"
+
+        return value
 
     def unlock(self, achievement_id):
         unlocked = self.data["achievements"]
@@ -459,7 +602,6 @@ class RetroTetris:
             self.save_progress()
 
     def check_achievements(self):
-
         if self.data["games_played"] >= 1:
             self.unlock("first_steps")
 
@@ -497,14 +639,12 @@ class RetroTetris:
                 "target": 5,
                 "description": "Clear 5 lines today."
             }
-
         elif challenge_type == 1:
             challenge = {
                 "type": "pieces",
                 "target": 20,
                 "description": "Place 20 pieces today."
             }
-
         else:
             challenge = {
                 "type": "score",
@@ -535,10 +675,145 @@ class RetroTetris:
         if self.daily["progress"] >= self.daily["target"]:
             self.daily["progress"] = self.daily["target"]
             self.daily["completed"] = True
-
             self.data["daily_completions"] += 1
 
         self.data["daily"] = self.daily
+        self.save_progress()
+
+    # ======================================
+    # DAILY MISSIONS
+    # ======================================
+
+    def get_daily_missions(self):
+        today = date.today().isoformat()
+        saved = self.data.get("daily_missions", {})
+
+        # Keep today's missions if they already exist.
+        if (
+            saved.get("date") == today
+            and isinstance(saved.get("missions"), list)
+            and len(saved["missions"]) == 3
+        ):
+            return saved
+
+        # Pick three different missions from the pool.
+        selected = random.sample(MISSION_TEMPLATES, 3)
+
+        missions = []
+
+        for template in selected:
+            missions.append({
+                **template,
+                "progress": 0,
+                "completed": False
+            })
+
+        result = {
+            "date": today,
+            "missions": missions,
+            "bonus_claimed": False
+        }
+
+        self.data["daily_missions"] = result
+        save_data(self.data)
+
+        return result
+
+    def update_daily_missions(self, mission_type, amount):
+        if amount <= 0:
+            return
+
+        changed = False
+
+        for mission in self.daily_missions["missions"]:
+
+            if mission["completed"]:
+                continue
+
+            if mission["type"] != mission_type:
+                continue
+
+            mission["progress"] += amount
+            changed = True
+
+            if mission["progress"] >= mission["target"]:
+                mission["progress"] = mission["target"]
+                mission["completed"] = True
+
+                self.score += mission["reward"]
+
+                if self.score > self.best:
+                    self.best = self.score
+
+                self.check_achievements()
+
+        if changed:
+            all_completed = all(
+                mission["completed"]
+                for mission in self.daily_missions["missions"]
+            )
+
+            if (
+                all_completed
+                and not self.daily_missions["bonus_claimed"]
+            ):
+                self.daily_missions["bonus_claimed"] = True
+                self.score += MISSION_BONUS
+
+                if self.score > self.best:
+                    self.best = self.score
+
+                self.check_achievements()
+
+            self.data["daily_missions"] = self.daily_missions
+            self.save_progress()
+
+            if self.screen == "missions":
+                self.draw()
+
+    # ======================================
+    # PERSONAL RECORDS
+    # ======================================
+
+    def finish_game(self):
+        if self.game_recorded:
+            return
+
+        self.game_recorded = True
+
+        duration = max(
+            0,
+            int(time.monotonic() - self.game_started_at)
+        )
+
+        records = self.data["personal_records"]
+        today = date.today().isoformat()
+
+        checks = [
+            ("highest_score", self.score, "Highest Score"),
+            ("most_lines", self.lines, "Most Lines"),
+            ("highest_level", self.level, "Highest Level"),
+            ("most_tetrises", self.current_game_tetrises, "Most Tetrises"),
+            ("longest_game", duration, "Longest Game")
+        ]
+
+        self.record_notifications = []
+
+        for key, value, label in checks:
+            old_value = records[key]["value"]
+
+            if value > old_value:
+                records[key] = {
+                    "value": value,
+                    "date": today
+                }
+
+                self.record_notifications.append(label)
+
+        if self.score > self.best:
+            self.best = self.score
+
+        self.check_achievements()
         self.save_progress()
 
     # ======================================
@@ -546,7 +821,6 @@ class RetroTetris:
     # ======================================
 
     def is_theme_unlocked(self, theme_id):
-
         if theme_id == "classic":
             return True
 
@@ -609,6 +883,11 @@ class RetroTetris:
         self.lines = 0
         self.level = 1
 
+        self.current_game_tetrises = 0
+        self.game_started_at = time.monotonic()
+        self.game_recorded = False
+        self.record_notifications = []
+
         self.paused = False
         self.game_over = False
 
@@ -646,7 +925,6 @@ class RetroTetris:
             seen_block = False
 
             for y in range(ROWS):
-
                 if board[y][x] is not None:
 
                     if not seen_block:
@@ -792,12 +1070,7 @@ class RetroTetris:
 
         if self.collides(self.current, 0, 0):
             self.game_over = True
-
-            if self.score > self.best:
-                self.best = self.score
-
-            self.check_achievements()
-            self.save_progress()
+            self.finish_game()
 
     def collides(self, piece, dx, dy, rotation=None):
         cells = (
@@ -834,7 +1107,6 @@ class RetroTetris:
         ) % count
 
         for kick in (0, -1, 1, -2, 2):
-
             if not self.collides(
                 self.current,
                 kick,
@@ -858,6 +1130,7 @@ class RetroTetris:
 
         self.score += points
         self.update_daily("score", points)
+        self.update_daily_missions("score", points)
         self.check_achievements()
 
         self.lock_piece()
@@ -872,6 +1145,7 @@ class RetroTetris:
 
         self.data["total_pieces"] += 1
         self.update_daily("pieces", 1)
+        self.update_daily_missions("pieces", 1)
 
         self.clear_lines()
 
@@ -907,11 +1181,17 @@ class RetroTetris:
             self.data["total_lines"] += count
 
             self.update_daily("lines", count)
+            self.update_daily_missions("lines", count)
+
+            if count == 4:
+                self.current_game_tetrises += 1
+                self.update_daily_missions("tetrises", 1)
 
             points = [0, 100, 300, 500, 800][count] * self.level
 
             self.score += points
             self.update_daily("score", points)
+            self.update_daily_missions("score", points)
 
             self.level = self.lines // 10 + 1
 
@@ -969,6 +1249,16 @@ class RetroTetris:
             self.draw()
             return
 
+        if key == "n":
+            self.screen = "missions"
+            self.draw()
+            return
+
+        if key == "v":
+            self.screen = "records"
+            self.draw()
+            return
+
         # Secret Konami Code
         expected = self.konami_sequence[self.konami_progress]
 
@@ -991,6 +1281,7 @@ class RetroTetris:
 
                 self.score += 1000
                 self.update_daily("score", 1000)
+                self.update_daily_missions("score", 1000)
 
                 if self.score > self.best:
                     self.best = self.score
@@ -1032,6 +1323,7 @@ class RetroTetris:
             if self.move(0, 1):
                 self.score += 1
                 self.update_daily("score", 1)
+                self.update_daily_missions("score", 1)
                 self.check_achievements()
 
             else:
@@ -1105,6 +1397,14 @@ class RetroTetris:
             self.draw_themes()
             return
 
+        if self.screen == "missions":
+            self.draw_daily_missions()
+            return
+
+        if self.screen == "records":
+            self.draw_personal_records()
+            return
+
         glow = self.theme["glow"]
         white = self.theme["white"]
         dim = self.theme["dim"]
@@ -1138,7 +1438,6 @@ class RetroTetris:
                 outline=""
             )
 
-        # Board
         c.create_rectangle(
             19, 45, 283, 573,
             outline=dim,
@@ -1152,7 +1451,6 @@ class RetroTetris:
         )
 
         for y in range(ROWS):
-
             for x in range(COLS):
 
                 c.create_rectangle(
@@ -1210,7 +1508,6 @@ class RetroTetris:
                         self.colors[self.current.kind]
                     )
 
-        # Right panel
         c.create_text(
             365, 65,
             text="STATUS",
@@ -1258,7 +1555,6 @@ class RetroTetris:
         )
 
         for x, y in SHAPES[self.next_kind][0]:
-
             px = 325 + x * 20
             py = 365 + y * 20
 
@@ -1292,24 +1588,37 @@ class RetroTetris:
         )
 
         c.create_text(
-            245, 590,
+            245, 580,
             text="T: STATS   H: ACHIEVEMENTS",
             fill=dim,
-            font=("Courier New", 9, "bold")
+            font=("Courier New", 8, "bold")
         )
 
         c.create_text(
-            245, 603,
-            text="C: DAILY CHALLENGE   M: THEMES",
+            245, 592,
+            text="C: DAILY   M: THEMES   N: MISSIONS   V: RECORDS",
             fill=dim,
-            font=("Courier New", 8, "bold")
+            font=("Courier New", 7, "bold")
         )
 
         if self.paused:
             self.overlay("PAUSED", "PRESS P TO RESUME")
 
         elif self.game_over:
-            self.overlay("GAME OVER", "PRESS R TO RESTART")
+
+            if self.record_notifications:
+                self.overlay("NEW RECORD!", "PRESS R TO RESTART")
+
+                c.create_text(
+                    151, 338,
+                    text=", ".join(self.record_notifications),
+                    fill=self.theme["white"],
+                    font=("Courier New", 7, "bold"),
+                    width=205
+                )
+
+            else:
+                self.overlay("GAME OVER", "PRESS R TO RESTART")
 
     # ======================================
     # STATISTICS SCREEN
@@ -1343,7 +1652,6 @@ class RetroTetris:
         y = 110
 
         for label, value in stats:
-
             c.create_text(
                 245, y,
                 text=label,
@@ -1373,7 +1681,6 @@ class RetroTetris:
 
     def draw_achievements(self):
         c = self.canvas
-
         unlocked = self.data["achievements"]
 
         c.create_text(
@@ -1393,7 +1700,6 @@ class RetroTetris:
         y = 125
 
         for achievement_id, achievement in ACHIEVEMENTS.items():
-
             is_unlocked = achievement_id in unlocked
 
             if is_unlocked:
@@ -1510,6 +1816,175 @@ class RetroTetris:
         )
 
     # ======================================
+    # DAILY MISSIONS SCREEN
+    # ======================================
+
+    def draw_daily_missions(self):
+        c = self.canvas
+
+        c.create_text(
+            245, 38,
+            text="DAILY MISSIONS",
+            fill=self.theme["glow"],
+            font=("Courier New", 21, "bold")
+        )
+
+        c.create_text(
+            245, 70,
+            text=self.daily_missions["date"],
+            fill=self.theme["white"],
+            font=("Courier New", 11, "bold")
+        )
+
+        y = 115
+
+        for mission in self.daily_missions["missions"]:
+
+            if mission["completed"]:
+                status = "[COMPLETE]"
+                status_color = self.theme["glow"]
+            else:
+                status = "[IN PROGRESS]"
+                status_color = self.theme["dim"]
+
+            c.create_text(
+                245, y,
+                text=mission["title"],
+                fill=self.theme["white"],
+                font=("Courier New", 12, "bold")
+            )
+
+            c.create_text(
+                245, y + 23,
+                text=mission["description"],
+                fill=self.theme["dim"],
+                font=("Courier New", 9)
+            )
+
+            progress = mission["progress"]
+            target = mission["target"]
+
+            c.create_rectangle(
+                75, y + 42, 415, y + 60,
+                outline=self.theme["glow"],
+                width=1
+            )
+
+            fill_width = 336 * min(1, progress / target)
+
+            if fill_width > 0:
+                c.create_rectangle(
+                    77, y + 44,
+                    77 + fill_width, y + 58,
+                    fill=self.theme["glow"],
+                    outline=""
+                )
+
+            c.create_text(
+                245, y + 76,
+                text=(
+                    f"{progress} / {target}    "
+                    f"REWARD: {mission['reward']} POINTS"
+                ),
+                fill=self.theme["white"],
+                font=("Courier New", 8, "bold")
+            )
+
+            c.create_text(
+                245, y + 96,
+                text=status,
+                fill=status_color,
+                font=("Courier New", 8, "bold")
+            )
+
+            y += 135
+
+        if self.daily_missions["bonus_claimed"]:
+            bonus_text = "ALL MISSIONS COMPLETE! BONUS CLAIMED!"
+            bonus_color = self.theme["glow"]
+        else:
+            bonus_text = f"ALL 3 MISSIONS BONUS: {MISSION_BONUS} POINTS"
+            bonus_color = self.theme["dim"]
+
+        c.create_text(
+            245, 530,
+            text=bonus_text,
+            fill=bonus_color,
+            font=("Courier New", 8, "bold")
+        )
+
+        c.create_text(
+            245, 570,
+            text="PRESS ESC TO RETURN",
+            fill=self.theme["glow"],
+            font=("Courier New", 10, "bold")
+        )
+
+    # ======================================
+    # PERSONAL RECORDS SCREEN
+    # ======================================
+
+    def draw_personal_records(self):
+        c = self.canvas
+        records = self.data["personal_records"]
+
+        c.create_text(
+            245, 45,
+            text="PERSONAL RECORDS",
+            fill=self.theme["glow"],
+            font=("Courier New", 20, "bold")
+        )
+
+        record_info = [
+            ("HIGHEST SCORE", "highest_score", False),
+            ("MOST LINES", "most_lines", False),
+            ("HIGHEST LEVEL", "highest_level", False),
+            ("MOST TETRISES", "most_tetrises", False),
+            ("LONGEST GAME", "longest_game", True)
+        ]
+
+        y = 110
+
+        for label, key, is_time in record_info:
+            record = records[key]
+            value = record["value"]
+
+            if is_time:
+                value_text = self.format_time(value)
+            else:
+                value_text = str(value)
+
+            c.create_text(
+                245, y,
+                text=label,
+                fill=self.theme["glow"],
+                font=("Courier New", 11, "bold")
+            )
+
+            c.create_text(
+                245, y + 22,
+                text=value_text,
+                fill=self.theme["white"],
+                font=("Courier New", 15, "bold")
+            )
+
+            c.create_text(
+                245, y + 42,
+                text=f"DATE: {self.format_record_date(record['date'])}",
+                fill=self.theme["dim"],
+                font=("Courier New", 8)
+            )
+
+            y += 88
+
+        c.create_text(
+            245, 570,
+            text="PRESS ESC TO RETURN",
+            fill=self.theme["glow"],
+            font=("Courier New", 10, "bold")
+        )
+
+    # ======================================
     # THEME SELECTOR
     # ======================================
 
@@ -1533,18 +2008,15 @@ class RetroTetris:
         y = 135
 
         for theme_id, theme in THEMES.items():
-
             unlocked = self.is_theme_unlocked(theme_id)
             selected = theme_id == self.theme_id
 
             if selected:
                 status = "[SELECTED]"
                 color = theme["glow"]
-
             elif unlocked:
                 status = "[UNLOCKED]"
                 color = theme["white"]
-
             else:
                 status = "[LOCKED]"
                 color = self.theme["dim"]
@@ -1609,7 +2081,6 @@ class RetroTetris:
         if self.screen == "game" and not self.paused and not self.game_over:
 
             if self.crown_mode:
-
                 self.evil_ticks += 1
                 self.crown_flash += 1
 
@@ -1618,17 +2089,14 @@ class RetroTetris:
                 if self.random_move_countdown <= 0:
 
                     if random.random() < 0.42:
-
                         interference = random.choice(
                             ("left", "right", "rotate")
                         )
 
                         if interference == "left":
                             self.move(-1, 0)
-
                         elif interference == "right":
                             self.move(1, 0)
-
                         else:
                             self.rotate(random.choice((-1, 1)))
 
@@ -1648,7 +2116,6 @@ class RetroTetris:
         )
 
         if self.crown_mode:
-
             self.delay = min(
                 self.delay or normal_delay,
                 normal_delay
