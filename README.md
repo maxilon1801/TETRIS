@@ -30,3 +30,35 @@ No pip packages are needed.
 Your best score is stored in `king_retro_tetris_save.json` in this folder.
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<small>This game may have some secrets.<small>
